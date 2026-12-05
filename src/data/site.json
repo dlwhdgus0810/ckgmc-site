@@ -63,6 +63,12 @@
   ],
   "notices": [
     {
+      "image": "/images/uploads/2026/12/Korean-Christmas-banner-with-gingham-gift-bag-yzvpx.jpg",
+      "alt": "Love-filled Christmas Bag",
+      "title": "Love-filled Christmas Bag",
+      "description": "대림절 마지막 주일, 아이들에게 설렘을 선물해 주세요! (사탕과 초콜렛)"
+    },
+    {
       "image": "/images/uploads/2026/11/새로운-설교-시리즈---홈페이지-couhq.jpg",
       "alt": "작은 순종의 무게 - 한 해를 매듭짓는 말씀 시리즈",
       "title": "작은 순종의 무게 - 한 해를 매듭짓는 말씀 시리즈",
@@ -95,16 +101,7 @@
       "href": "/about/services"
     }
   ],
-  "events": [
-    {
-      "title": "청년부 수련회 Prayerful House",
-      "date": "2026-09-06",
-      "endDate": "2026-09-07",
-      "place": "Springfield, MO",
-      "href": "/ministries/young-adult",
-      "description": "청년부 가을 수련회"
-    }
-  ],
+  "events": [],
   "verses": [
     {
       "text": "나는 포도나무요 너희는 가지라 그가 내 안에, 내가 그 안에 거하면 사람이 열매를 많이 맺나니 나를 떠나서는 너희가 아무것도 할 수 없음이라",
