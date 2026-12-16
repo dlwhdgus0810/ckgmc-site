@@ -213,12 +213,17 @@ Titles are copied from the YouTube title. The body is the part of the YouTube de
 When the same service is uploaded again with the same title, only the later upload stays visible; the earlier post gets `hidden: true`.
 
 **Sermon series.** After the import, the same workflow runs `npm run sync:series` (`scripts/sync-series.mjs`).
-If a sermon's YouTube description has a line like `📚 시리즈: 작은 순종의 무게`, the video is added to the episodes of the
+When a sermon's description has a line like `📚 시리즈: 작은 순종의 무게`, the video is added to the episodes of the
 series whose title contains that name (spaces, quotes and brackets ignored), and the series' `updated` date moves forward.
 Sunday and Friday series are kept apart: a video only goes into a series marked for its own service (주일예배 / 금요예배 in
-the video title), or one marked for both or neither. Hidden posts are skipped; when a service is re-uploaded, the old
-video ID in the series is swapped for the new one. A name with no matching series is only reported — create the series
-in the admin UI once and the next run adds all of its videos. Only `episodes` and `updated` are touched.
+the title; a title with both or neither takes either). If a re-uploaded video replaced a hidden one, the old
+video ID in the series is swapped for the new one.
+* **New series are created automatically.** If no series matches and the video is recent (45 days), the script makes the
+  next `NN.md` titled `주일예배 설교시리즈 [이름]` / `금요예배 설교시리즈 [이름]`, with the first video's YouTube thumbnail
+  saved to `public/images/series/yt-<id>.jpg` as the series thumbnail (replace it any time in the admin UI).
+* **진행 중 / 종료 follows the sermons.** For each service, the series that got the most recent video is marked ongoing and the
+  other series of that same service are marked finished. Series shared by both services, and anything older than 45 days, are left alone.
+The series page (`SeriesList.astro`) shows every series as a thumbnail card with a 진행 중 / 종료 badge.
 Try it with `npm run sync:series -- --dry`, which prints what it would change without saving.
 
 ## Automatic Facebook stories

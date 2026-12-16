@@ -29,7 +29,7 @@ jobs:
       - name: 새 영상이 있으면 커밋
         id: commit
         run: |
-          git add src/content/posts/sermons src/content/series
+          git add src/content/posts/sermons src/content/series public/images/series
           if git diff --cached --quiet; then
             echo "새 영상이 없습니다."
             exit 0

@@ -14,17 +14,24 @@
  *   (시리즈 제목에 주일·금요가 둘 다 있거나 둘 다 없으면 어느 예배든 받음).
  * - 이미 들어 있는 영상은 건너뜁니다. 같은 예배를 다시 올려 예전 영상이 숨겨진 경우(hidden: true),
  *   시리즈에 있던 예전 영상 ID를 새 영상으로 바꿉니다.
- * - 숨긴 글은 넣지 않습니다. 사이트에 아직 없는 새 시리즈는 관리 화면에서 한 번 만들어 두면
- *   다음 실행 때 그동안의 영상이 모두 들어갑니다.
- * - 시리즈 파일의 다른 내용은 건드리지 않습니다 (episodes 와 updated 만).
+ * - 숨긴 글은 넣지 않습니다.
+ * - 새 시리즈: 맞는 시리즈가 없고 그 영상이 최근(NEW_DAYS일 안) 것이면 시리즈를 새로 만듭니다.
+ *   파일은 다음 번호(NN.md), 제목은 "주일예배 설교시리즈 [이름]" / "금요예배 설교시리즈 [이름]",
+ *   썸네일은 첫 영상의 유튜브 썸네일을 public/images/series/ 에 받아서 씁니다 (관리 화면에서 언제든 바꿀 수 있음).
+ * - 진행 중 표시: 예배(주일·금요)마다 가장 최근 영상이 들어간 시리즈를 "진행 중"으로, 같은 예배의 다른 시리즈는
+ *   "종료"로 바꿉니다. 최근 영상이 없거나(NEW_DAYS일보다 오래됨) 주일·금요 공용 시리즈는 건드리지 않습니다.
+ * - 시리즈 파일의 다른 내용은 건드리지 않습니다 (episodes, updated, ongoing 만).
  */
-import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseDocument } from 'yaml';
 
 const SERMONS = 'src/content/posts/sermons';
 const SERIES = 'src/content/series';
 const dry = process.argv.includes('--dry');
+const IMAGES = 'public/images/series';
+const NEW_DAYS = 45;   // 이보다 오래된 영상으로는 새 시리즈를 만들거나 진행 중 표시를 바꾸지 않음
+const LABEL = { sunday: '주일예배', friday: '금요예배' };
 
 const unescape = (s) =>
   s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&apos;/g, "'").replace(/&amp;/g, '&');
@@ -63,7 +70,26 @@ export function pickSeries(all, name, kind) {
   return found[0] || null;
 }
 
-export function run({ write = !dry, log = console.log } = {}) {
+/** 유튜브 썸네일을 받아 public/images/series/yt-<id>.jpg 로 저장하고 사이트 경로를 돌려줍니다 (실패하면 기본 이미지) */
+async function fetchThumb(id, write) {
+  const path = `/images/series/yt-${id}.jpg`;
+  if (!write) return path;
+  for (const size of ['maxresdefault', 'sddefault', 'hqdefault']) {
+    try {
+      const r = await fetch(`https://i.ytimg.com/vi/${id}/${size}.jpg`);
+      if (!r.ok) continue;
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.length < 2000) continue;   // 회색 "썸네일 없음" 그림
+      mkdirSync(IMAGES, { recursive: true });
+      writeFileSync(join('public', path), buf);
+      return path;
+    } catch { /* 다음 크기 */ }
+  }
+  return '/images/thumbnail-default.jpg';
+}
+
+export async function run({ write = !dry, log = console.log, today = new Date() } = {}) {
+  const recent = (d) => (today - new Date(String(d).slice(0, 10))) / 864e5 <= NEW_DAYS;
   // 영상 설교 글
   const sermons = [];
   for (const f of readdirSync(SERMONS)) {
@@ -90,11 +116,32 @@ export function run({ write = !dry, log = console.log } = {}) {
   }
 
   const missing = new Map();
+  const latest = {};   // 예배별 가장 최근 영상이 들어간 시리즈
   let added = 0;
   for (const s of sermons) {
     if (s.hidden || !s.series) continue;
-    const target = pickSeries(series, s.series, kindOf(s.title));
+    const kind = kindOf(s.title);
+    let target = pickSeries(series, s.series, kind);
+    if (!target && recent(s.date)) {
+      // 사이트에 없는 새 시리즈 → 만들기
+      const nums = series.map((t) => parseInt(t.file, 10)).filter((n) => !Number.isNaN(n));
+      const file = `${Math.max(0, ...nums) + 1}.md`;
+      const title = LABEL[kind] ? `${LABEL[kind]} 설교시리즈 [${s.series}]` : s.series;
+      const day = s.date.slice(0, 10);
+      const doc = parseDocument('x: 1');
+      doc.delete('x');
+      doc.set('title', title);
+      doc.set('thumbnail', await fetchThumb(s.youtube, write));
+      doc.set('ongoing', true);
+      doc.set('date', day);
+      doc.set('updated', day);
+      doc.set('episodes', doc.createNode([]));
+      target = { file, text: '', body: '', doc, title, ongoing: true, date: day, changed: true, created: true };
+      series.push(target);
+      log(`새 시리즈: ${file} ${title}`);
+    }
     if (!target) { missing.set(s.series, (missing.get(s.series) || 0) + 1); continue; }
+    if (kind && recent(s.date)) latest[kind] = target;   // 날짜순이라 마지막 것이 가장 최근
     let eps = target.doc.get('episodes');
     if (!eps) { target.doc.set('episodes', target.doc.createNode([])); eps = target.doc.get('episodes'); }
     eps.flow = false;   // "episodes: []" 로 시작한 새 시리즈도 한 줄에 하나씩 (제목의 쉼표가 깨지지 않게)
@@ -123,6 +170,20 @@ export function run({ write = !dry, log = console.log } = {}) {
     added++;
   }
 
+  // 진행 중 / 종료 표시
+  for (const [kind, cur] of Object.entries(latest)) {
+    for (const t of series) {
+      const only = kindOf(t.title) === kind && !(/주일/.test(t.title) && /금요/.test(t.title));
+      if (t !== cur && !only) continue;
+      const want = t === cur;
+      if ((t.doc.get('ongoing') === true) !== want) {
+        t.doc.set('ongoing', want);
+        t.changed = true;
+        log(`${want ? '진행 중' : '종료'}: ${t.title}`);
+      }
+    }
+  }
+
   for (const t of series.filter((t) => t.changed)) {
     const out = `---\n${t.doc.toString({ lineWidth: 0 }).replace(/\n$/, '')}\n---\n${t.body}`;
     if (write) writeFileSync(join(SERIES, t.file), out);
@@ -132,4 +193,4 @@ export function run({ write = !dry, log = console.log } = {}) {
   return { added, missing: [...missing.keys()], changed: series.filter((t) => t.changed).map((t) => t.file) };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) run();
+if (import.meta.url === `file://${process.argv[1]}`) await run();
