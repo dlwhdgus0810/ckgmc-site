@@ -209,7 +209,7 @@ The site is light-only and says so (`color-scheme: light`); high-contrast mode a
 adds videos not yet present to `src/content/posts/sermons/`, commits them, and then starts the deploy workflow itself
 (commits pushed with a workflow's own `GITHUB_TOKEN` do not trigger other workflows, so the deploy has to be started explicitly).
 You can also run it immediately from the GitHub repository → Actions tab → *Run workflow*. Locally, use `npm run import:youtube`.
-Titles and bodies are copied from the YouTube title and description, so polish them in the admin UI if needed.
+Titles are copied from the YouTube title. The body is the part of the YouTube description above its first divider line (`───…`): the service's date, sermon title, preacher and series. The service times, giving and credits below it are left out, since the site has its own pages for those (a description with no divider is copied whole). Polish them in the admin UI if needed.
 When the same service is uploaded again with the same title, only the later upload stays visible; the earlier post gets `hidden: true`.
 
 **Sermon series.** After the import, the same workflow runs `npm run sync:series` (`scripts/sync-series.mjs`).

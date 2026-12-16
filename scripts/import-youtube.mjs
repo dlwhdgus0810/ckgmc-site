@@ -8,6 +8,8 @@
  * 유튜브 RSS 피드(API 키 불필요)를 읽어 최근 15개 영상 중 아직 없는 것만 새 마크다운 파일로 만듭니다.
  * 같은 예배를 다시 올려 제목이 똑같은 영상이 둘이 되면, 나중에 올린 것만 보이게 하고 먼저 올린 것은 `hidden: true` 로 숨깁니다
  * (목록에 같은 설교가 두 번 나오지 않게. 되돌리려면 관리 화면에서 숨김을 풀면 됩니다).
+ * 본문에는 영상 설명 중 첫 구분선(───) 위, 그 예배의 정보(날짜·말씀제목·말씀선포·시리즈)만 넣습니다.
+ * 아래쪽 예배 안내·헌금·섬기는 사람들·저작권 안내는 사이트의 다른 페이지에 있어서 빼요. 구분선이 없으면 설명 전체를 넣습니다.
  * 실행 후 필요하면 파일을 열어 제목/본문을 다듬고, git 에 커밋하면 사이트가 다시 빌드됩니다.
  */
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from 'node:fs';
@@ -32,6 +34,12 @@ const toKansasTime = (iso) => {
 
 const unescape = (s) =>
   s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&apos;/g, "'");
+/** 영상 설명에서 첫 구분선(─── 같은 줄) 위만 */
+export const headerOnly = (desc) => {
+  const lines = desc.split('\n');
+  const cut = lines.findIndex((l) => /^\s*[─━—=_-]{8,}\s*$/.test(l));
+  return (cut < 0 ? lines : lines.slice(0, cut)).join('\n').replace(/\s+$/, '');
+};
 const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const tag = (xml, name) => {
   const m = xml.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`));
@@ -74,7 +82,7 @@ for (const e of entries) {
   if (!id || existing.has(id)) continue;
   const title = tag(e, 'title');
   const published = toKansasTime(tag(e, 'published')); // 캔자스 현지 시각 YYYY-MM-DDTHH:mm
-  const description = tag(e, 'media:description');
+  const description = headerOnly(tag(e, 'media:description'));
   const date = published.slice(0, 10);
   const file = join(DIR, `${date}-${id}.md`);
   if (existsSync(file)) continue;
