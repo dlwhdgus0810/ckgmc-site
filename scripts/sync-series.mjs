@@ -4,6 +4,7 @@
  *
  *   npm run sync:series              # 바꾼 시리즈 파일을 저장
  *   npm run sync:series -- --dry     # 무엇을 바꿀지만 출력 (파일은 그대로)
+ *   npm run sync:series -- --create  # 맞는 시리즈가 없으면 새로 만들기 (Actions 탭에서는 create_series)
  *
  * 영상 설교 글(src/content/posts/sermons) 본문은 유튜브 영상 설명을 그대로 옮긴 것입니다.
  * 설명 안에 "📚 시리즈: 작은 순종의 무게" 같은 줄이 있으면, 이름이 맞는 설교 시리즈(src/content/series)의
@@ -15,20 +16,23 @@
  * - 이미 들어 있는 영상은 건너뜁니다. 같은 예배를 다시 올려 예전 영상이 숨겨진 경우(hidden: true),
  *   시리즈에 있던 예전 영상 ID를 새 영상으로 바꿉니다.
  * - 숨긴 글은 넣지 않습니다.
- * - 새 시리즈: 맞는 시리즈가 없고 그 영상이 최근(NEW_DAYS일 안) 것이면 시리즈를 새로 만듭니다.
+ * - 새 시리즈 (--create 일 때만): 맞는 시리즈가 없고 그 영상이 최근(NEW_DAYS일 안) 것이면 시리즈를 새로 만듭니다.
+ *   --create 없이 실행하면(월요일 자동 실행) 못 찾은 이름만 알립니다 (Actions 실행 요약에도 표시).
+ *   설명란 이름에 오타가 있어도 잘못된 시리즈가 사이트에 올라가지 않도록, 이름을 확인한 뒤 따로 실행합니다.
  *   파일은 다음 번호(NN.md), 제목은 "주일예배 설교시리즈 [이름]" / "금요예배 설교시리즈 [이름]",
  *   썸네일은 첫 영상의 유튜브 썸네일을 public/images/series/ 에 받아서 씁니다 (관리 화면에서 언제든 바꿀 수 있음).
  * - 진행 중 표시: 예배(주일·금요)마다 가장 최근 영상이 들어간 시리즈를 "진행 중"으로, 같은 예배의 다른 시리즈는
  *   "종료"로 바꿉니다. 최근 영상이 없거나(NEW_DAYS일보다 오래됨) 주일·금요 공용 시리즈는 건드리지 않습니다.
  * - 시리즈 파일의 다른 내용은 건드리지 않습니다 (episodes, updated, ongoing 만).
  */
-import { readFileSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, appendFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseDocument } from 'yaml';
 
 const SERMONS = 'src/content/posts/sermons';
 const SERIES = 'src/content/series';
 const dry = process.argv.includes('--dry');
+const createFlag = process.argv.includes('--create');
 const IMAGES = 'public/images/series';
 const NEW_DAYS = 45;   // 이보다 오래된 영상으로는 새 시리즈를 만들거나 진행 중 표시를 바꾸지 않음
 const LABEL = { sunday: '주일예배', friday: '금요예배' };
@@ -88,7 +92,7 @@ async function fetchThumb(id, write) {
   return '/images/thumbnail-default.jpg';
 }
 
-export async function run({ write = !dry, log = console.log, today = new Date() } = {}) {
+export async function run({ write = !dry, create = createFlag, log = console.log, today = new Date() } = {}) {
   const recent = (d) => (today - new Date(String(d).slice(0, 10))) / 864e5 <= NEW_DAYS;
   // 영상 설교 글
   const sermons = [];
@@ -122,7 +126,7 @@ export async function run({ write = !dry, log = console.log, today = new Date() 
     if (s.hidden || !s.series) continue;
     const kind = kindOf(s.title);
     let target = pickSeries(series, s.series, kind);
-    if (!target && recent(s.date)) {
+    if (!target && create && recent(s.date)) {
       // 사이트에 없는 새 시리즈 → 만들기
       const nums = series.map((t) => parseInt(t.file, 10)).filter((n) => !Number.isNaN(n));
       const file = `${Math.max(0, ...nums) + 1}.md`;
@@ -188,7 +192,14 @@ export async function run({ write = !dry, log = console.log, today = new Date() 
     const out = `---\n${t.doc.toString({ lineWidth: 0 }).replace(/\n$/, '')}\n---\n${t.body}`;
     if (write) writeFileSync(join(SERIES, t.file), out);
   }
-  for (const [name, n] of missing) log(`시리즈를 찾지 못함: "${name}" (영상 ${n}개) — 관리 화면에서 이 이름이 들어간 시리즈를 만들면 다음 실행 때 들어갑니다`);
+  const hint = create
+    ? `${NEW_DAYS}일보다 오래된 영상이라 새로 만들지 않았습니다. 관리 화면에서 이 이름이 들어간 시리즈를 만들면 다음 실행 때 들어갑니다`
+    : '새 시리즈라면 이름이 맞는지 확인한 뒤 Actions 탭에서 create_series 를 켜고 실행하세요 (로컬: npm run sync:series -- --create)';
+  for (const [name, n] of missing) log(`시리즈를 찾지 못함: "${name}" (영상 ${n}개) — ${hint}`);
+  if (missing.size && process.env.GITHUB_STEP_SUMMARY) {
+    const lines = [...missing].map(([name, n]) => `- "${name}" (영상 ${n}개)`).join('\n');
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### 설교 시리즈를 찾지 못한 이름\n${lines}\n\n${hint}\n`);
+  }
   log(added ? `${added}개 영상을 시리즈에 넣었습니다${write ? '' : ' (--dry: 저장 안 함)'}.` : '시리즈에 넣을 새 영상이 없습니다.');
   return { added, missing: [...missing.keys()], changed: series.filter((t) => t.changed).map((t) => t.file) };
 }

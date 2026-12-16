@@ -218,9 +218,12 @@ series whose title contains that name (spaces, quotes and brackets ignored), and
 Sunday and Friday series are kept apart: a video only goes into a series marked for its own service (주일예배 / 금요예배 in
 the title; a title with both or neither takes either). If a re-uploaded video replaced a hidden one, the old
 video ID in the series is swapped for the new one.
-* **New series are created automatically.** If no series matches and the video is recent (45 days), the script makes the
-  next `NN.md` titled `주일예배 설교시리즈 [이름]` / `금요예배 설교시리즈 [이름]`, with the first video's YouTube thumbnail
-  saved to `public/images/series/yt-<id>.jpg` as the series thumbnail (replace it any time in the admin UI).
+* **New series are created only on request.** If no series matches, the weekly run only lists the name in its log and
+  in the run summary, so a typo in a description never becomes a public series page. Once the name looks right, run the
+  workflow from the Actions tab with `create_series` checked (locally: `npm run sync:series -- --create`). For a recent
+  (45 days) video it then makes the next `NN.md` titled `주일예배 설교시리즈 [이름]` / `금요예배 설교시리즈 [이름]`, with the
+  first video's YouTube thumbnail saved to `public/images/series/yt-<id>.jpg` as the series thumbnail (replace it any time
+  in the admin UI).
 * **진행 중 / 종료 follows the sermons.** For each service, the series that got the most recent video is marked ongoing and the
   other series of that same service are marked finished. Series shared by both services, and anything older than 45 days, are left alone.
 The series page (`SeriesList.astro`) shows every series as a thumbnail card with a 진행 중 / 종료 badge.
