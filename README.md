@@ -212,6 +212,15 @@ You can also run it immediately from the GitHub repository → Actions tab → *
 Titles and bodies are copied from the YouTube title and description, so polish them in the admin UI if needed.
 When the same service is uploaded again with the same title, only the later upload stays visible; the earlier post gets `hidden: true`.
 
+**Sermon series.** After the import, the same workflow runs `npm run sync:series` (`scripts/sync-series.mjs`).
+If a sermon's YouTube description has a line like `📚 시리즈: 작은 순종의 무게`, the video is added to the episodes of the
+series whose title contains that name (spaces, quotes and brackets ignored), and the series' `updated` date moves forward.
+Sunday and Friday series are kept apart: a video only goes into a series marked for its own service (주일예배 / 금요예배 in
+the video title), or one marked for both or neither. Hidden posts are skipped; when a service is re-uploaded, the old
+video ID in the series is swapped for the new one. A name with no matching series is only reported — create the series
+in the admin UI once and the next run adds all of its videos. Only `episodes` and `updated` are touched.
+Try it with `npm run sync:series -- --dry`, which prints what it would change without saving.
+
 ## Automatic Facebook stories
 `.github/workflows/facebook-sync.yml` adds new photo posts from the church Facebook Page to
 `src/content/stories/` (their photos are downloaded to `public/images/stories/`), commits them, and starts the deploy.
