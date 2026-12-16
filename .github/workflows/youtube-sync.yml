@@ -1,4 +1,6 @@
 # 매주 유튜브 채널의 새 영상을 영상 설교 게시판에 자동으로 추가합니다.
+# 영상 설명에 "📚 시리즈: 이름" 줄이 있으면 그 설교 시리즈에도 넣습니다 (scripts/sync-series.mjs).
+# 맞는 시리즈가 없으면 이름만 알리고, 새 시리즈는 수동 실행에서 create_series 를 켰을 때만 만듭니다.
 # 새 글을 커밋한 뒤 배포 워크플로(deploy-cloudflare.yml)를 직접 실행합니다.
 # (이 워크플로의 기본 토큰 GITHUB_TOKEN 으로 push 한 커밋은 GitHub 규칙상 다른 워크플로를 깨우지 않습니다.
 #  그대로 두면 새 설교가 저장소에만 올라가고 사이트에는 다음 배포 때까지 나타나지 않습니다.)
@@ -7,6 +9,11 @@ on:
   schedule:
     - cron: '0 13 * * 1'   # 매주 월요일 13:00 UTC (캔자스 오전 7~8시)
   workflow_dispatch:        # Actions 탭에서 수동 실행도 가능
+    inputs:
+      create_series:
+        description: '맞는 시리즈가 없는 "📚 시리즈:" 이름으로 새 시리즈 만들기 (실행 요약에서 이름을 확인한 뒤에만)'
+        type: boolean
+        default: false
 permissions:
   contents: write   # 새 설교 글 커밋
   actions: write    # 배포 워크플로 실행
@@ -24,10 +31,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run import:youtube
+      - run: npm run sync:series -- ${{ inputs.create_series && '--create' || '' }}
       - name: 새 영상이 있으면 커밋
         id: commit
         run: |
-          git add src/content/posts/sermons
+          git add src/content/posts/sermons src/content/series public/images/series
           if git diff --cached --quiet; then
             echo "새 영상이 없습니다."
             exit 0

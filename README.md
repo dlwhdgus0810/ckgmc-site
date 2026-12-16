@@ -209,8 +209,25 @@ The site is light-only and says so (`color-scheme: light`); high-contrast mode a
 adds videos not yet present to `src/content/posts/sermons/`, commits them, and then starts the deploy workflow itself
 (commits pushed with a workflow's own `GITHUB_TOKEN` do not trigger other workflows, so the deploy has to be started explicitly).
 You can also run it immediately from the GitHub repository → Actions tab → *Run workflow*. Locally, use `npm run import:youtube`.
-Titles and bodies are copied from the YouTube title and description, so polish them in the admin UI if needed.
+Titles are copied from the YouTube title. The body is the part of the YouTube description above its first divider line (`───…`): the service's date, sermon title, preacher and series. The service times, giving and credits below it are left out, since the site has its own pages for those (a description with no divider is copied whole). Polish them in the admin UI if needed.
 When the same service is uploaded again with the same title, only the later upload stays visible; the earlier post gets `hidden: true`.
+
+**Sermon series.** After the import, the same workflow runs `npm run sync:series` (`scripts/sync-series.mjs`).
+When a sermon's description has a line like `📚 시리즈: 작은 순종의 무게`, the video is added to the episodes of the
+series whose title contains that name (spaces, quotes and brackets ignored), and the series' `updated` date moves forward.
+Sunday and Friday series are kept apart: a video only goes into a series marked for its own service (주일예배 / 금요예배 in
+the title; a title with both or neither takes either). If a re-uploaded video replaced a hidden one, the old
+video ID in the series is swapped for the new one.
+* **New series are created only on request.** If no series matches, the weekly run only lists the name in its log and
+  in the run summary, so a typo in a description never becomes a public series page. Once the name looks right, run the
+  workflow from the Actions tab with `create_series` checked (locally: `npm run sync:series -- --create`). For a recent
+  (45 days) video it then makes the next `NN.md` titled `주일예배 설교시리즈 [이름]` / `금요예배 설교시리즈 [이름]`, with the
+  first video's YouTube thumbnail saved to `public/images/series/yt-<id>.jpg` as the series thumbnail (replace it any time
+  in the admin UI).
+* **진행 중 / 종료 follows the sermons.** For each service, the series that got the most recent video is marked ongoing and the
+  other series of that same service are marked finished. Series shared by both services, and anything older than 45 days, are left alone.
+The series page (`SeriesList.astro`) shows every series as a thumbnail card with a 진행 중 / 종료 badge.
+Try it with `npm run sync:series -- --dry`, which prints what it would change without saving.
 
 ## Automatic Facebook stories
 `.github/workflows/facebook-sync.yml` adds new photo posts from the church Facebook Page to

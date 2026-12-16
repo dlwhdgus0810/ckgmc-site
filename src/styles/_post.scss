@@ -104,6 +104,14 @@
   a { font-weight: 600; }
   small { color: $ink-600; font-size: .8125rem; }
 }
+// 설교 시리즈 카드의 진행 중·종료 표시 (썸네일 왼쪽 위)
+.series-badge {
+  position: absolute; top: .625rem; left: .625rem;
+  padding: .1875rem .625rem; border-radius: 999px;
+  font-size: .75rem; font-weight: 700; letter-spacing: .02em; line-height: 1.5;
+  color: #fff; background: $gold-700; box-shadow: 0 .125rem .375rem rgba(0, 0, 0, .2);
+  &--done { background: rgba($ink-900, .72); }
+}
 .series-list {
   list-style: none; margin: 0; padding: 0;
   display: grid; gap: .75rem;
