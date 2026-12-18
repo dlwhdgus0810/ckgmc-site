@@ -10,6 +10,8 @@
  * (목록에 같은 설교가 두 번 나오지 않게. 되돌리려면 관리 화면에서 숨김을 풀면 됩니다).
  * 본문에는 영상 설명 중 첫 구분선(───) 위, 그 예배의 정보(날짜·말씀제목·말씀선포·시리즈)만 넣습니다.
  * 아래쪽 예배 안내·헌금·섬기는 사람들·저작권 안내는 사이트의 다른 페이지에 있어서 빼요. 구분선이 없으면 설명 전체를 넣습니다.
+ * 예배 영상 나누기로 올린 찬양·성가대 영상은 건너뛰고, 나눈 설교 영상은 앞의 [교회 이름] 을 빼고 올립니다.
+ * 같은 날 나눈 설교 영상이 있으면 그날 라이브 원본은 올리지 않습니다.
  * 실행 후 필요하면 파일을 열어 제목/본문을 다듬고, git 에 커밋하면 사이트가 다시 빌드됩니다.
  */
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from 'node:fs';
@@ -76,11 +78,22 @@ const hide = (file) => {
   writeFileSync(file, text.slice(0, end) + '\nhidden: true' + text.slice(end));
 };
 
+// 예배 영상 나누기(ckgmc.vercel.app/clips)로 올린 영상: 설교 영상만 설교 글로 올리고 찬양·성가대 영상은 건너뜀.
+// 같은 날 설교 영상이 있으면 그날 라이브 원본은 건너뜀 (금요·주일은 나눈 영상이 공개되면 라이브가 비공개가 되지만, 혹시 남아 있어도 두 번 안 올라가게).
+const isClipSkip = (t) => /경배와\s*찬양/.test(t) || /^CKGMC\s*성가대/.test(t);
+const isSermonClip = (t) => /^\[[^\]]+\]\s*(주일|금요성령집회|금요)?\s*설교\s/.test(t);
+const sermonClipDays = new Set(entries.filter((e) => isSermonClip(tag(e, 'title'))).map((e) => toKansasTime(tag(e, 'published')).slice(0, 10)));
+/** 사이트에 보일 제목: 나눈 설교 영상 앞의 [교회 이름] 은 뺌 */
+const siteTitle = (t) => (isSermonClip(t) ? t.replace(/^\[[^\]]+\]\s*/, '') : t);
+
 let added = 0;
 for (const e of entries) {
   const id = tag(e, 'yt:videoId');
   if (!id || existing.has(id)) continue;
-  const title = tag(e, 'title');
+  const rawTitle = tag(e, 'title');
+  if (isClipSkip(rawTitle)) { console.log('건너뜀(찬양·성가대 영상):', rawTitle); continue; }
+  if (/LIVE/i.test(rawTitle) && sermonClipDays.has(toKansasTime(tag(e, 'published')).slice(0, 10))) { console.log('건너뜀(같은 날 설교 영상이 있음):', rawTitle); continue; }
+  const title = siteTitle(rawTitle);
   const published = toKansasTime(tag(e, 'published')); // 캔자스 현지 시각 YYYY-MM-DDTHH:mm
   const description = headerOnly(tag(e, 'media:description'));
   const date = published.slice(0, 10);
