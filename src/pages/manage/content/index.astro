@@ -16,7 +16,7 @@ const status = storeStatus();
 const [index, latest, recent] = await Promise.all([loadIndex(Astro.url), latestChange(), recentChanges(8)]);
 const counts = new Map<string, number>();
 for (const e of index?.entries ?? []) counts.set(e.collection, (counts.get(e.collection) ?? 0) + 1);
-const deploy = deployState(index, latest);
+const deploy = await deployState(index, latest);
 const ACTION_LABEL = { create: '새 글', update: '수정', delete: '삭제', upload: '파일 올림' } as const;
 ---
 <MemberLayout title="콘텐츠 관리" subtitle="Content" area="manage">

@@ -7,7 +7,7 @@ import MemberLayout from '../../../../layouts/MemberLayout.astro';
 import NotFound from '../../../../components/members/NotFound.astro';
 import ContentForm from '../../../../components/manage/ContentForm.astro';
 import { getCollection, ownsPath, urlForPath } from '../../../../lib/content/collections';
-import { base64ToUtf8, ContentStoreError, getStore, utf8ToBase64, type ContentStore } from '../../../../lib/content/store';
+import { availablePostPath, base64ToUtf8, ContentStoreError, getStore, utf8ToBase64, type ContentStore } from '../../../../lib/content/store';
 import { parseFrontmatter, serializeFrontmatter } from '../../../../lib/content/frontmatter';
 import { collectValues, fillAttachmentNames, newUploadCtx, slugify, titleOf, zodMessages } from '../../../../lib/content/forms';
 import { recordChange } from '../../../../lib/content/changes';
@@ -62,10 +62,12 @@ if (col && store && Astro.request.method === 'POST') {
   const action = formStr(fd, 'action', 20);
   const formPath = formStr(fd, 'path', 400);
   const formSha = formStr(fd, 'sha', 100);
+  sha = formSha || null;
   const author = { name: user.name, email: user.email };
   try {
+    if (formPath && !formSha) throw new ContentStoreError('원본 정보를 확인할 수 없습니다. 글을 다시 열어 주세요.');
     if (action === 'delete' && col.kind === 'folder' && formPath && ownsPath(col, formPath)) {
-      const { sha: commitSha } = await store.commit({ put: [], delete: [formPath] }, `content: delete ${col.key} — ${formPath.split('/').pop()} (admin UI)`, author);
+      const { sha: commitSha } = await store.commit({ put: [], delete: [formPath], expected: { path: formPath, sha: formSha } }, `content: delete ${col.key} — ${formPath.split('/').pop()} (admin UI)`, author);
       await recordChange({ collection: col.key, path: formPath, title: formPath.split('/').pop() ?? formPath, action: 'delete', userId: user.id, commitSha });
       setFlash(Astro.cookies, 'success', '삭제했습니다. 2~3분 뒤 사이트에서 사라집니다.');
       return Astro.redirect(listHref, 303);
@@ -87,9 +89,8 @@ if (col && store && Astro.request.method === 'POST') {
           if (col.kind === 'json') throw new Error('설정 파일은 새로 만들 수 없습니다.');
           const title = titleOf(values, '');
           const base = (col.datePrefix && typeof values.date === 'string' ? values.date.slice(0, 10) + '-' : '') + slugify(title || 'post');
-          let candidate = `${col.folder}/${base}.md`;
-          for (let n = 2; (await store.readFile(candidate)) && n < 50; n++) candidate = `${col.folder}/${base}-${n}.md`;
-          path = candidate;
+          if (!col.folder) throw new ContentStoreError('게시물 저장 폴더가 설정되지 않았습니다.');
+          path = await availablePostPath(store, col.folder, base);
         } else if (formSha) {
           const cur = await store.readFile(path!);
           if (cur && cur.sha !== formSha) errors.push('다른 사람이 먼저 이 글을 수정했습니다. 목록에서 다시 열어 편집해 주세요.');
@@ -109,16 +110,17 @@ if (col && store && Astro.request.method === 'POST') {
         const text = col.kind === 'json' ? JSON.stringify(values, null, 2) + '\n' : serializeFrontmatter(values, body);
         const title = titleOf(values, col.label);
         const message = `content: ${isNew ? 'create' : 'update'} ${col.key} — ${titleOf(values, col.key)} (admin UI, ${user.name})`;
-        const { sha: commitSha } = await store.commit({ put: [...ctx.puts, { path, base64: utf8ToBase64(text) }], delete: [] }, message, author);
+        const { sha: commitSha } = await store.commit({ put: [...ctx.puts, { path, base64: utf8ToBase64(text) }], delete: [], expected: { path, sha: isNew ? null : formSha } }, message, author);
         await recordChange({ collection: col.key, path, title, action: isNew ? 'create' : 'update', userId: user.id, commitSha });
         for (const up of ctx.uploaded) await recordChange({ collection: col.key, path: up, title: up.split('/').pop() ?? up, action: 'upload', userId: user.id, commitSha });
         Astro.cookies.set('ck_content_saved', `content:${user.id}:${col.key}:${isNew ? 'new' : formPath}`, { path: '/manage/content', httpOnly: true, sameSite: 'lax', secure: Astro.url.protocol === 'https:', maxAge: 120 });
         setFlash(Astro.cookies, 'success', `${isNew ? '만들었습니다' : '저장했습니다'}. 2~3분 뒤 사이트에 반영됩니다.${ctx.uploaded.length ? ` (파일 ${ctx.uploaded.length}개 포함)` : ''}`);
         return Astro.redirect(col.kind === 'json' ? `/manage/content/${col.key}/edit` : listHref, 303);
       }
-      if (!isNew) sha = formSha;
+      if (isNew) path = null;
     }
   } catch (e) {
+    if (!formPath) path = null;
     errors.push(e instanceof ContentStoreError ? e.message : `저장 중 오류: ${e instanceof Error ? e.message : String(e)}`);
   }
 }

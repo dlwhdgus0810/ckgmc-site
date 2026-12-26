@@ -92,6 +92,7 @@ const groups = col.kind === 'json' ? settingsGroups.map((g) => ({ ...g, fields: 
 </dialog>
 {!isNew && col.kind === 'folder' && (
   <form method="post" class="mt-4 text-right" onsubmit="return confirm('이 글을 사이트에서 삭제할까요? 삭제 후에는 관리자의 복구가 필요합니다.')">
+    <input type="hidden" name="sha" value={sha ?? ''} />
     <input type="hidden" name="action" value="delete" /><input type="hidden" name="path" value={path} />
     <button type="submit" class="btn btn-outline-danger btn-sm">글 삭제</button>
   </form>

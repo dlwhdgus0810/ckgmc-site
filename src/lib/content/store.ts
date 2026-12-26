@@ -8,10 +8,11 @@ import { env } from 'cloudflare:workers';
 export interface DirEntry { name: string; path: string; type: 'file' | 'dir' }
 export interface FileData { base64: string; sha: string }
 export interface Author { name: string; email: string }
-export interface ChangeSet { put: { path: string; base64: string }[]; delete: string[] }
+export interface ChangeSet { expected?: { path: string; sha: string | null }; put: { path: string; base64: string }[]; delete: string[] }
 
 export interface ContentStore {
   readonly label: string;
+  includesCommit?(build: string, saved: string): Promise<boolean | null>;
   readFile(path: string): Promise<FileData | null>;
   list(dir: string): Promise<DirEntry[]>;
   /** 여러 파일을 한 번(한 커밋)에 반영 */
@@ -19,6 +20,14 @@ export interface ContentStore {
 }
 
 export class ContentStoreError extends Error {}
+
+export async function availablePostPath(store: Pick<ContentStore, 'readFile'>, folder: string, base: string) {
+  for (let n = 1; n < 50; n++) {
+    const path = `${folder}/${base}${n === 1 ? '' : '-' + n}.md`;
+    if (!await store.readFile(path)) return path;
+  }
+  throw new ContentStoreError('같은 이름의 글이 너무 많습니다. 제목을 바꿔 주세요.');
+}
 
 // ── base64 도우미 ─────────────────────────────────────────────────────
 const enc = new TextEncoder();
@@ -62,9 +71,18 @@ class GitHubStore implements ContentStore {
     return { status: res.status, data: (await res.json()) as T };
   }
 
-  async readFile(path: string): Promise<FileData | null> {
+  async includesCommit(build: string, saved: string): Promise<boolean | null> {
+    if (![build, saved].every((sha) => /^[a-f0-9]{40}$/.test(sha))) return null;
+    if (build === saved) return true;
+    const { data } = await this.api<{ status: string }>('GET',
+      `/repos/${this.repo}/compare/${saved}...${build}?per_page=1`);
+    if (!data) return null;
+    return data.status === 'ahead' || data.status === 'identical';
+  }
+
+  async readFile(path: string, ref = this.branch): Promise<FileData | null> {
     const r = await this.api<{ type: string; content?: string; encoding?: string; sha: string }>(
-      'GET', `/repos/${this.repo}/contents/${this.encodePath(path)}?ref=${encodeURIComponent(this.branch)}`);
+      'GET', `/repos/${this.repo}/contents/${this.encodePath(path)}?ref=${encodeURIComponent(ref)}`);
     if (r.status === 404 || !r.data || r.data.type !== 'file') return null;
     if (r.data.content && r.data.encoding === 'base64') return { base64: r.data.content.replace(/\n/g, ''), sha: r.data.sha };
     // 1MB 를 넘는 파일은 blob API 로
@@ -85,6 +103,12 @@ class GitHubStore implements ContentStore {
       const ref = await this.api<{ object: { sha: string } }>('GET', `${R}/git/ref/heads/${encodeURIComponent(this.branch)}`);
       if (!ref.data) throw new ContentStoreError(`브랜치 ${this.branch} 를 찾을 수 없습니다.`);
       const head = ref.data.object.sha;
+      // Check the exact parent used below, including after a non-fast-forward retry.
+      if (changes.expected) {
+        const { path, sha } = changes.expected;
+        const current = await this.readFile(path, head);
+        if ((current?.sha ?? null) !== sha) throw new ContentStoreError('저장 중 같은 파일이 바뀌었습니다. 목록에서 다시 열어 주세요.');
+      }
       const base = await this.api<{ tree: { sha: string } }>('GET', `${R}/git/commits/${head}`);
       const tree: Array<{ path: string; mode: '100644'; type: 'blob'; sha: string | null }> = [];
       for (const put of changes.put) {

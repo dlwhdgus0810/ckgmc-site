@@ -8,7 +8,8 @@
  */
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -51,15 +52,23 @@ createServer(async (req, res) => {
       const chunks = [];
       for await (const c of req) chunks.push(c);
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      // No await between the version check and writes: serialize local editor requests.
+      if (body.expected) {
+        const { abs } = safe(body.expected.path);
+        let sha = null;
+        try { sha = blobSha(readFileSync(abs)); }
+        catch (error) { if (error.code !== 'ENOENT') throw error; }
+        if (sha !== body.expected.sha) return json(res, 409, { error: '원본이 바뀌었습니다. 다시 열어 주세요.' });
+      }
       for (const put of body.put ?? []) {
         const { abs, clean } = safe(put.path);
-        await mkdir(path.dirname(abs), { recursive: true });
-        await writeFile(abs, Buffer.from(put.base64, 'base64'));
+        mkdirSync(path.dirname(abs), { recursive: true });
+        writeFileSync(abs, Buffer.from(put.base64, 'base64'));
         console.log('  write ', clean);
       }
       for (const del of body.delete ?? []) {
         const { abs, clean } = safe(del);
-        await rm(abs, { force: true });
+        rmSync(abs, { force: true });
         console.log('  delete', clean);
       }
       console.log(`[commit] ${body.message ?? ''}`);
